@@ -15,9 +15,17 @@ import pandas as pd
 from .config import SUBJECT_INFO, net
 
 
+def clean_database_url(url: str | None) -> str | None:
+    """Neon'un "psql 'postgresql://...'" biçiminde kopyalanan adresini de kabul eder."""
+    import re
+
+    m = re.search(r"postgres(?:ql)?://[^\s'\"]+", str(url or ""))
+    return m.group(0) if m else None
+
+
 class Database:
     def __init__(self, url: str | None = None, sqlite_path: str = "yks.db"):
-        self.url = (url or "").strip() or None
+        self.url = clean_database_url(url)
         self.sqlite_path = sqlite_path
         self.is_postgres = bool(self.url and self.url.startswith(("postgres://", "postgresql://")))
         self.init_schema()
@@ -28,7 +36,7 @@ class Database:
         if self.is_postgres:
             import psycopg2
 
-            conn = psycopg2.connect(self.url)
+            conn = psycopg2.connect(self.url, connect_timeout=10)
         else:
             conn = sqlite3.connect(self.sqlite_path)
             conn.execute("PRAGMA foreign_keys = ON")
