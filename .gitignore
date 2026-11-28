@@ -1,3 +1,7 @@
 node_modules
 .next
 .env
+__pycache__/
+*.pyc
+yks.db
+.streamlit/secrets.toml
