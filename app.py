@@ -18,7 +18,7 @@ from yks.auth import (check_plain_secret, hash_password, normalize_publisher,
                       verify_password)
 from yks.config import (ALAN_AYT_SUBJECTS, ALANLAR, SUBJECT_INFO, SUBJECTS,
                         exam_question_total, net)
-from yks.db import Database
+from yks.db import Database, clean_database_url
 
 st.set_page_config(page_title="YKS Net Takip", page_icon="📈", layout="wide")
 
@@ -58,11 +58,19 @@ def secret(name: str, default=None):
 
 
 @st.cache_resource
-def get_db() -> Database:
-    return Database(secret("DATABASE_URL"))
+def get_db(url: str | None) -> Database:
+    # Adres değişince (Secrets güncellenince) yeni bağlantı kurulur
+    return Database(url)
 
 
-db = get_db()
+RAW_DB_URL = secret("DATABASE_URL")
+try:
+    db = get_db(clean_database_url(RAW_DB_URL))
+except Exception as exc:  # yanlış şifre, yanlış adres vb.
+    st.error("Veritabanına bağlanılamadı. Streamlit → Settings → Secrets'taki DATABASE_URL değerini kontrol et "
+             "(şifre görünür halde mi kopyalandı, adresin tamamı alındı mı?).")
+    st.caption(f"Teknik ayrıntı: {type(exc).__name__}: {str(exc).splitlines()[0][:200] if str(exc) else ''}")
+    st.stop()
 TEACHER_USERNAME = normalize_username(secret("TEACHER_USERNAME", "ogretmen"))
 TEACHER_PASSWORD = secret("TEACHER_PASSWORD", "")
 SIGNUP_CODE = secret("KAYIT_KODU", "")
@@ -470,8 +478,14 @@ def teacher_app():
         page = st.radio("Sayfa", pages, key="tnav", label_visibility="collapsed")
         st.button("Çıkış yap", on_click=logout, use_container_width=True)
         if not db.is_postgres:
-            st.warning("Kalıcı veritabanı (DATABASE_URL) ayarlı değil. Streamlit Cloud'da veriler "
-                       "uygulama yeniden başlayınca silinir. README'deki Neon adımına bak.")
+            if not RAW_DB_URL:
+                why = "Secrets'ta DATABASE_URL bulunamadı (satırın adı tam olarak DATABASE_URL olmalı)."
+            else:
+                why = ("DATABASE_URL bulundu ama içinde postgresql:// ile başlayan bir adres yok. "
+                       "Neon'dan adresin tamamını kopyaladığından emin ol.")
+            st.warning("Kalıcı veritabanı bağlı değil; veriler uygulama yeniden başlayınca silinir. " + why)
+        else:
+            st.success("✅ Veritabanı bağlı (Neon)")
     users = db.list_users()
     df_all = db.scores_frame()
     show_flash()
