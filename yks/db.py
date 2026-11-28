@@ -34,9 +34,11 @@ class Database:
     @contextmanager
     def _conn(self):
         if self.is_postgres:
-            import psycopg2
-
-            conn = psycopg2.connect(self.url, connect_timeout=10)
+            try:
+                import psycopg  # psycopg 3 (requirements.txt)
+            except ImportError:  # eski kurulumlar için
+                import psycopg2 as psycopg
+            conn = psycopg.connect(self.url, connect_timeout=10)
         else:
             conn = sqlite3.connect(self.sqlite_path)
             conn.execute("PRAGMA foreign_keys = ON")
@@ -62,7 +64,7 @@ class Database:
                 row = cur.fetchall()
             else:
                 row = None
-            cols = [d[0] for d in cur.description] if cur.description else []
+            cols = [getattr(d, "name", None) or d[0] for d in cur.description] if cur.description else []
             return row, cols
 
     def _rows(self, sql, params=()):
